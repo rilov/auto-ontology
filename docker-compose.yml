@@ -68,6 +68,10 @@ services:
       - "3001:3001"
     env_file:
       - .env
+      # Optional model-override file managed by dev_tools/build.sh / run.sh;
+      # later files take precedence over earlier ones for the same key.
+      - path: .env.models
+        required: false
     environment:
       POSTGRES_HOST: postgres
       # In-network port; POSTGRES_PORT in .env is the host-side mapping.
@@ -116,6 +120,8 @@ services:
       start_period: 15s
     env_file:
       - .env
+      - path: .env.models
+        required: false
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"

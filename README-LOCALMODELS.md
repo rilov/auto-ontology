@@ -36,15 +36,24 @@ ollama pull nomic-embed-text      # 274MB — embeddings (768 dims)
 ollama serve                      # if not already running, serves :11434
 ```
 
-## Quickstart
+## Quickstart — two scripts
+
+The flow is **build** (one-time heavy LLM work) then **consume** (queries on cheap local models). Two scripts at the repo root run it step by step:
 
 ```bash
 git clone <this-repo-url> && cd auto-ontology
-cp .env.example .env    # then edit .env — see below
-docker compose up -d    # first run builds images, takes a few minutes
+
+# Step 1 — build the ontology. Pick one:
+./build.sh                       # fully local on Ollama (slow, no key)
+./build.sh --openai-key sk-...   # gpt-4.1 builds it (~1min), then swaps to local
+
+# Step 2 — run/consume (idempotent, safe to re-run)
+./run.sh
 ```
 
-Open http://localhost:3000, sign in `admin@example.com` / `autoontology-local-admin`.
+`build.sh` generates `.env` on first run (sane defaults, demo DB wired), writes model config to `.env.models`, brings the stack up, triggers the build, waits for it, and — with `--openai-key` — swaps the query-time models back to local and drops the key.
+
+Open http://localhost:3000, sign in `admin@example.com` / `autoontology-local-admin`. Browse the built ontology at `/exploration`.
 
 The compose stack starts Postgres+pgvector, runs migrations, seeds the **pagila** demo DB, ingests its catalog, compiles the ontology, and serves the frontend — all automatic.
 
@@ -74,27 +83,13 @@ Notes:
 
 ## Two build paths
 
-**A. GPT-assisted build (recommended, ~1 min)** — temporarily point the chat roles at OpenAI, compile, switch back:
+**A. GPT-assisted build (recommended, ~1 min)** — `./build.sh --openai-key sk-...` does the whole swap: OpenAI for the compile, then automatically back to local models. Add `--keep-openai` to stay on OpenAI for queries too.
 
-```dotenv
-# temporary build config
-REASONING_ENDPOINT=https://api.openai.com/v1
-REASONING_API_KEY=sk-...
-REASONING_MODEL=openai/gpt-4.1
-NON_REASONING_ENDPOINT=https://api.openai.com/v1
-NON_REASONING_API_KEY=sk-...
-NON_REASONING_MODEL=openai/gpt-4.1-mini
-```
+Manual equivalent: point `REASONING_*`/`NON_REASONING_*` in `.env.models` at api.openai.com (`openai/` prefix on model names), `docker compose up -d`, `curl -X POST localhost:3002/semantic/reset`, then restore the Ollama block.
 
-```bash
-docker compose up -d
-curl -X POST localhost:3002/semantic/reset   # rebuilds the ontology (~40s)
-# revert .env to the local models above, remove the key, docker compose up -d
-```
+**B. Fully local build** — `./build.sh` with no key. Works, but a 4B thinking model is slow (~2 min per table stage) and produces weaker term names/descriptions. Fine for trying mechanics, not for the best result.
 
-The built ontology persists in Postgres — queries after the swap are fully local.
-
-**B. Fully local build** — keep the Ollama config and `curl -X POST localhost:3002/semantic/reset`. Works, but a 4B thinking model is slow (~2 min per table stage) and produces weaker term names/descriptions. Fine for trying mechanics, not for the best result.
+The built ontology persists in Postgres (`postgres_data` volume) — queries after either path are fully local.
 
 ## Connecting your own database
 
