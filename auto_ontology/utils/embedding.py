@@ -155,6 +155,22 @@ def _text_prefix(model_name: str, input_type: InputType) -> str:
     return ""
 
 
+def _extra_body(params: EmbedParams, input_type: InputType) -> dict[str, Any] | None:
+    """Provider-specific fields for the embeddings request.
+
+    ``input_type``, ``truncate`` and ``modality`` are NVIDIA extensions;
+    api.openai.com 400s on unrecognized body fields, so an OpenAI endpoint
+    gets a bare request.
+    """
+    if "api.openai.com" in params.embed_invoke_url:
+        return None
+    return {
+        "input_type": input_type,
+        "truncate": "END",
+        "modality": params.embed_modality,
+    }
+
+
 def embed_texts(
     texts: list[str],
     params: EmbedParams,
@@ -189,11 +205,7 @@ def embed_texts(
             model=params.model_name,
             input=[prefix + stripped[i] for i in indices],
             encoding_format="float",
-            extra_body={
-                "input_type": input_type,
-                "truncate": "END",
-                "modality": params.embed_modality,
-            },
+            extra_body=_extra_body(params, input_type),
             timeout=timeout or params.request_timeout_s,
             extra_headers=None if params.api_key else _NO_AUTH,
         )

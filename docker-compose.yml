@@ -36,6 +36,27 @@ services:
     depends_on:
       - postgres
 
+  # One-shot Job: seed the `pagila` demo database into the compose Postgres.
+  # Idempotent — skips the load when the `film` sentinel table exists. The
+  # ingestion service waits on it so its startup sweep finds the demo data.
+  seed-demo:
+    image: pgvector/pgvector:pg17
+    container_name: auto-ontology-seed-demo
+    env_file:
+      - .env
+    volumes:
+      - ./dev_tools/fixtures/sql:/seed/sql:ro
+      - ./dev_tools/fixtures/seed_demo.sh:/seed/seed.sh:ro
+    command: ["bash", "/seed/seed.sh"]
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      # The demo flag upsert targets the Prisma-owned frontend.configurations
+      # table, which only exists once this job has run.
+      frontend-migrate:
+        condition: service_completed_successfully
+
   auto-ontology:
     build:
       context: .
@@ -97,6 +118,8 @@ services:
       postgres:
         condition: service_started
       auto-ontology-migrate:
+        condition: service_completed_successfully
+      seed-demo:
         condition: service_completed_successfully
 
   # One-shot Job: apply the backend's Alembic migrations, which own the
