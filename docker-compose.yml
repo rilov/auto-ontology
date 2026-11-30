@@ -73,6 +73,11 @@ services:
       # In-network port; POSTGRES_PORT in .env is the host-side mapping.
       POSTGRES_PORT: "5432"
       INGESTION_SERVICE_URL: http://ingestion-service:3002
+    # host.docker.internal resolves natively on Docker Desktop (Mac/Windows);
+    # host-gateway provides the same mapping on Linux. Needed when the model
+    # endpoint (e.g. Ollama) runs on the host rather than in a container.
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_started
@@ -114,6 +119,10 @@ services:
     environment:
       POSTGRES_HOST: postgres
       POSTGRES_PORT: "5432"
+    # Same host.docker.internal mapping as the backend — ingestion also calls
+    # model endpoints that may live on the host (e.g. Ollama).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       postgres:
         condition: service_started
