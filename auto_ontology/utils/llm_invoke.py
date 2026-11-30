@@ -211,6 +211,18 @@ _NON_REASONING_MODEL_NAME = resolve("NON_REASONING", "MODEL")
 _NON_REASONING_API_KEY = resolve("NON_REASONING", "API_KEY")
 
 
+def _api_model_name(model: str, base_url: str) -> str:
+    """The model id to send to the endpoint.
+
+    An ``openai/`` prefix selects the ``ChatOpenAI`` client. Gateways carry the
+    prefix in the served model id itself, but api.openai.com only accepts the
+    bare id, so the prefix is dropped there.
+    """
+    if model.startswith("openai/") and "api.openai.com" in base_url:
+        return model.removeprefix("openai/")
+    return model
+
+
 def _build_client(
     *,
     model: str,
@@ -229,7 +241,7 @@ def _build_client(
         from langchain_openai import ChatOpenAI
 
         return ChatOpenAI(
-            model=model,
+            model=_api_model_name(model, base_url),
             api_key=api_key,
             base_url=base_url,
             # temperature omitted: gpt-5.x/o-series reject any explicit value and
@@ -422,6 +434,14 @@ def _is_claude(llm: BaseChatModel) -> bool:
     return "anthropic" in lowered or "claude" in lowered
 
 
+def _targets_openai(llm: BaseChatModel) -> bool:
+    """True when *llm* posts to api.openai.com."""
+    base = str(
+        getattr(llm, "base_url", "") or getattr(llm, "openai_api_base", "") or ""
+    )
+    return "api.openai.com" in base
+
+
 def _system_messages_first(
     llm: BaseChatModel, messages: list[BaseMessage]
 ) -> list[BaseMessage]:
@@ -471,9 +491,17 @@ def _structured_output_kwargs(llm: BaseChatModel) -> dict:
     "required", and langchain's default of naming the tool) hits that conflict, and only
     omitting it succeeds. The model still calls the tool without being forced to, and
     the caller retries if it ever answers without one.
+
+    api.openai.com enforces strict ``json_schema`` validation — every property
+    must appear in ``required`` — which the optional fields on this codebase's
+    schemas violate (``Invalid schema for response_format … Missing 'x'``).
+    ``function_calling`` sends the same schema as tool parameters, where that
+    rule does not apply.
     """
     if _is_claude(llm):
         return {"method": "function_calling", "tool_choice": None}
+    if _targets_openai(llm):
+        return {"method": "function_calling"}
     return {}
 
 
